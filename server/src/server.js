@@ -22,10 +22,10 @@ import integrationRoutes from './routes/integrationRoutes.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import taskGlobalRoutes from './routes/taskGlobalRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
 
 dotenv.config();
 
@@ -35,7 +35,20 @@ await connectDB();
 const app = express();
 
 // Middleware
-app.use(cors());
+const allowedOrigins = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    ...(process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',') : []),
+];
+app.use(cors({
+    origin: (origin, callback) => {
+        // Allow requests with no origin (e.g., mobile apps, Postman, curl)
+        if (!origin) return callback(null, true);
+        if (allowedOrigins.includes(origin)) return callback(null, true);
+        callback(new Error(`CORS: Origin ${origin} not allowed`));
+    },
+    credentials: true,
+}));
 app.use(helmet());
 app.use(morgan('dev'));
 app.use(express.json());
@@ -64,7 +77,6 @@ app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
  *       200:
  *         description: Welcome message
  */
-import aiRoutes from './routes/aiRoutes.js';
 
 app.use('/api/auth', authRoutes);
 app.use('/api/tenants', tenantRoutes);
@@ -83,19 +95,35 @@ app.use('/api/ai', aiRoutes);
 // Swagger Documentation
 setupSwagger(app);
 
-// Root Endpoint
-app.get('/', (req, res) => {
-    res.send('OrbitSaaS API is running...');
-});
+// Serve Frontend Contextually or default API
+if (!process.env.VERCEL) {
+    app.use(express.static(path.join(__dirname, '../../client/dist')));
+    
+    app.get('/api', (req, res) => {
+        res.send('OrbitSaaS API is running...');
+    });
+
+    // Any route that is not API will be redirected to the React app
+    app.get('*', (req, res, next) => {
+        if (req.path.startsWith('/api')) {
+            return next();
+        }
+        res.sendFile(path.resolve(__dirname, '../../client/dist', 'index.html'));
+    });
+} else {
+    // Vercel serverless requires a standard Root Endpoint
+    app.get('/', (req, res) => {
+        res.send('OrbitSaaS API is running...');
+    });
+}
 
 // Error Handling
 app.use(notFound);
 app.use(errorHandler);
 
-// Trigger restart 7
 const PORT = process.env.PORT || 5000;
 
-if (process.env.NODE_ENV !== 'production' && !process.env.VERCEL) {
+if (!process.env.VERCEL) {
     app.listen(PORT, () => console.log(`Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`));
 }
 

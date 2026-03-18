@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+client/node_modules/
+server/node_modules/
+
+# Environment Variables (NEVER commit .env files)
+.env
+server/.env
+client/.env
+client/.env.local
+client/.env.production
+
+# Build outputs
+client/dist/
+client/dist-ssr/
+
+# Logs
+*.log
+server/error.log
+server/test.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Uploads directory (use Cloudinary for production)
+server/uploads/*
+!server/uploads/.gitkeep

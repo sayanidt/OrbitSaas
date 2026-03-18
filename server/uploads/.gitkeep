@@ -1,0 +1,2 @@
+# This file keeps the uploads/ directory in version control.
+# In production (Render/Vercel), use Cloudinary for all file storage instead.
