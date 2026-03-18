@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 import Role from '../models/Role.js';
 import Tenant from '../models/Tenant.js';
+import Permission from '../models/Permission.js';
 import dotenv from 'dotenv';
 import connectDB from '../config/db.js';
 
@@ -14,12 +15,19 @@ const seedData = async () => {
         await Role.deleteMany();
         await User.deleteMany();
         await Tenant.deleteMany();
+        await Permission.deleteMany();
 
-        const superAdminRole = await Role.create({ name: 'Super Admin' });
-        const tenantAdminRole = await Role.create({ name: 'Tenant Admin' });
-        const userRole = await Role.create({ name: 'User' });
+        const pCreate = await Permission.create({ name: 'create', description: 'Can create items' });
+        const pEdit = await Permission.create({ name: 'edit', description: 'Can edit items' });
+        const pDelete = await Permission.create({ name: 'delete', description: 'Can delete items' });
+        const pView = await Permission.create({ name: 'view', description: 'Can view items' });
 
-        console.log('Roles Created');
+        const superAdminRole = await Role.create({ name: 'Super Admin', permissions: [pCreate._id, pEdit._id, pDelete._id, pView._id] });
+        const tenantAdminRole = await Role.create({ name: 'Tenant Admin', permissions: [pCreate._id, pEdit._id, pDelete._id, pView._id] });
+        const managerRole = await Role.create({ name: 'Manager', permissions: [pCreate._id, pEdit._id, pView._id] });
+        const userRole = await Role.create({ name: 'User', permissions: [pView._id] });
+
+        console.log('RBAC Permissions & Roles Created');
 
         const admin = await User.create({
             name: 'System Admin',

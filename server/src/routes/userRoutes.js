@@ -1,5 +1,5 @@
 import express from 'express';
-import { getUsers, createUser, deleteUser } from '../controllers/userController.js';
+import { getUsers, createUser, deleteUser, updateUserRole } from '../controllers/userController.js';
 import { protect, authorize, tenantScope } from '../middlewares/authMiddleware.js';
 
 const router = express.Router();
@@ -14,5 +14,8 @@ router.route('/')
 
 router.route('/:id')
     .delete(authorize('Super Admin', 'Tenant Admin'), deleteUser);
+
+router.route('/:id/role')
+    .put(authorize('Super Admin', 'Tenant Admin'), updateUserRole);
 
 export default router;

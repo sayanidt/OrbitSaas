@@ -1,9 +1,30 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import Role from '../models/Role.js';
+import ApiKey from '../models/ApiKey.js';
 
 export const protect = async (req, res, next) => {
     let token;
+
+    // Direct API Key integration support
+    const apiKeyHeader = req.headers['x-api-key'];
+    if (apiKeyHeader) {
+        try {
+            const apiKey = await ApiKey.findOne({ key: apiKeyHeader, isActive: true });
+            if (apiKey) {
+                req.user = await User.findById(apiKey.createdBy).select('-password').populate('role');
+                if (req.user) {
+                    apiKey.lastUsedAt = new Date();
+                    await apiKey.save();
+                    return next();
+                }
+            }
+            return res.status(401).json({ message: 'Not authorized, invalid API key' });
+        } catch (err) {
+            return res.status(500).json({ message: 'API Key execution failed' });
+        }
+    }
+
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
         try {
             token = req.headers.authorization.split(' ')[1];
@@ -40,7 +61,11 @@ export const tenantScope = (req, res, next) => {
         return next();
     }
 
-    const requestedTenantId = req.params.tenantId || req.body.tenantId || req.query.tenantId;
+    const isTenantRoute = req.baseUrl && req.baseUrl.includes('/api/tenants');
+    let requestedTenantId = req.params.tenantId || req.body.tenantId || req.query.tenantId;
+    if (isTenantRoute && req.params.id) {
+        requestedTenantId = req.params.id;
+    }
 
     if (requestedTenantId && String(req.user.tenantId) !== String(requestedTenantId)) {
         return res.status(403).json({ message: 'Access denied: Tenant mismatch.' });

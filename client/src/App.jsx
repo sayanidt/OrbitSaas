@@ -7,6 +7,14 @@ import DashboardLayout from './components/layout/DashboardLayout';
 import ProtectedRoute from './components/common/ProtectedRoute';
 import DashboardHome from './pages/dashboard/DashboardHome';
 import UsersList from './pages/dashboard/UsersList';
+import ProjectsList from './pages/dashboard/ProjectsList';
+import AuditLogs from './pages/dashboard/AuditLogs';
+import TenantSettings from './pages/dashboard/Settings';
+import Billing from './pages/dashboard/Billing';
+import ProjectDetails from './pages/dashboard/ProjectDetails';
+import Integrations from './pages/dashboard/Integrations';
+import Storage from './pages/dashboard/Storage';
+import TenantsList from './pages/dashboard/TenantsList';
 
 const App = () => {
   return (
@@ -26,8 +34,14 @@ const App = () => {
           >
             <Route index element={<DashboardHome />} />
             <Route path="users" element={<UsersList />} />
-            <Route path="tenants" element={<div className="font-bold text-2xl text-slate-800">Tenants Management</div>} />
-            <Route path="settings" element={<div className="font-bold text-2xl text-slate-800">System Settings</div>} />
+            <Route path="projects" element={<ProjectsList />} />
+            <Route path="projects/:id" element={<ProjectDetails />} />
+            <Route path="audit-logs" element={<AuditLogs />} />
+            <Route path="billing" element={<Billing />} />
+            <Route path="integrations" element={<Integrations />} />
+            <Route path="storage" element={<Storage />} />
+            <Route path="tenants" element={<TenantsList />} />
+            <Route path="settings" element={<TenantSettings />} />
           </Route>
 
           <Route path="/" element={<Navigate to="/login" replace />} />

@@ -11,6 +11,8 @@ const UsersList = () => {
 
     // Form modal state
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+    const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+    const [selectedUser, setSelectedUser] = useState(null);
     const [newUser, setNewUser] = useState({ name: '', email: '', password: '', roleId: '' });
 
     useEffect(() => {
@@ -41,6 +43,7 @@ const UsersList = () => {
             setUsers(prev => [...prev, res.data]);
             setIsAddModalOpen(false);
             setNewUser({ name: '', email: '', password: '', roleId: '' });
+            alert(`Success! We've sent an invitation email formally linking ${newUser.email} to this Workspace.`);
         } catch (error) {
             alert(error.response?.data?.message || 'Error creating user');
         }
@@ -54,6 +57,18 @@ const UsersList = () => {
             setUsers(prev => prev.filter(u => u._id !== userId));
         } catch (error) {
             alert(error.response?.data?.message || 'Error deleting user');
+        }
+    };
+
+    const handleUpdateRole = async (e) => {
+        e.preventDefault();
+        try {
+            const res = await axios.put(`/api/users/${selectedUser._id}/role`, { roleId: selectedUser.roleId });
+            setUsers(prev => prev.map(u => u._id === selectedUser._id ? res.data : u));
+            setIsEditModalOpen(false);
+            setSelectedUser(null);
+        } catch (error) {
+            alert(error.response?.data?.message || 'Error updating role');
         }
     };
 
@@ -149,13 +164,22 @@ const UsersList = () => {
                                             {new Date(u.createdAt).toLocaleDateString()}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                            <button
-                                                onClick={() => handleDeleteUser(u._id)}
-                                                className="text-red-400 hover:text-red-600 transition-colors p-1 rounded-md hover:bg-red-50"
-                                                title="Revoke Access"
-                                            >
-                                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                                            </button>
+                                            <div className="flex justify-end gap-2">
+                                                <button
+                                                    onClick={() => { setSelectedUser({ ...u, roleId: u.role?._id }); setIsEditModalOpen(true); }}
+                                                    className="text-brand-500 hover:text-brand-700 transition-colors p-1 rounded-md hover:bg-brand-50"
+                                                    title="Change Role"
+                                                >
+                                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                                                </button>
+                                                <button
+                                                    onClick={() => handleDeleteUser(u._id)}
+                                                    className="text-red-400 hover:text-red-600 transition-colors p-1 rounded-md hover:bg-red-50"
+                                                    title="Revoke Access"
+                                                >
+                                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 ))
@@ -226,6 +250,40 @@ const UsersList = () => {
                             <div className="pt-4 flex gap-3">
                                 <button type="button" onClick={() => setIsAddModalOpen(false)} className="flex-1 px-4 py-2 border border-slate-300 text-slate-700 rounded-lg shrink-0">Cancel</button>
                                 <button type="submit" className="flex-1 px-4 py-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700 shrink-0 shadow-sm shadow-brand-500/30">Send Invite</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Edit User Role Modal */}
+            {isEditModalOpen && selectedUser && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+                    <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-fade-in">
+                        <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+                            <h3 className="text-lg font-bold text-slate-800">Change Role</h3>
+                            <button onClick={() => setIsEditModalOpen(false)} className="text-slate-400 hover:text-slate-600">&times;</button>
+                        </div>
+                        <form onSubmit={handleUpdateRole} className="p-6 space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700 mb-1">New Role Assignment for {selectedUser.name}</label>
+                                <select
+                                    required
+                                    value={selectedUser.roleId || ''}
+                                    onChange={e => setSelectedUser({ ...selectedUser, roleId: e.target.value })}
+                                    className="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-brand-500 focus:outline-none bg-white mt-2"
+                                >
+                                    <option value="" disabled>Select a capability...</option>
+                                    {roles
+                                        .filter(r => user?.role === 'Super Admin' ? true : r.name !== 'Super Admin')
+                                        .map(r => (
+                                            <option key={r._id} value={r._id}>{r.name}</option>
+                                        ))}
+                                </select>
+                            </div>
+                            <div className="pt-2 flex gap-3">
+                                <button type="button" onClick={() => setIsEditModalOpen(false)} className="flex-1 px-4 py-2 border border-slate-300 text-slate-700 rounded-lg shrink-0">Cancel</button>
+                                <button type="submit" className="flex-1 px-4 py-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700 shrink-0">Save Role</button>
                             </div>
                         </form>
                     </div>

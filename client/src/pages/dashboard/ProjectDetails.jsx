@@ -1,0 +1,427 @@
+import React, { useState, useEffect } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import axios from 'axios';
+import { useAuth } from '../../context/AuthContext';
+import { FiArrowLeft, FiPlus, FiMessageSquare, FiPaperclip, FiTrash2, FiClock } from 'react-icons/fi';
+
+const ProjectDetails = () => {
+    const { id: projectId } = useParams();
+    const { user, token } = useAuth();
+    const [tasks, setTasks] = useState([]);
+    const [project, setProject] = useState(null);
+    const [loading, setLoading] = useState(true);
+
+    // Modal States
+    const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
+    const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+    const [selectedTask, setSelectedTask] = useState(null);
+
+    // Form States
+    const [newTask, setNewTask] = useState({ title: '', description: '', priority: 'Medium' });
+    const [newComment, setNewComment] = useState('');
+    const [uploading, setUploading] = useState(false);
+
+    // AI States
+    const [isAISuggestModalOpen, setIsAISuggestModalOpen] = useState(false);
+    const [aiGoal, setAiGoal] = useState('');
+    const [aiSuggestLoading, setAiSuggestLoading] = useState(false);
+
+    const statuses = ['Todo', 'In Progress', 'In Review', 'Done'];
+
+    useEffect(() => {
+        fetchProjectAndTasks();
+    }, [projectId]);
+
+    const fetchProjectAndTasks = async () => {
+        try {
+            setLoading(true);
+            const [projRes, tasksRes] = await Promise.all([
+                axios.get(`/api/projects/${projectId}`),
+                axios.get(`/api/projects/${projectId}/tasks`)
+            ]);
+            
+            setProject(projRes.data);
+            setTasks(tasksRes.data);
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleCreateTask = async (e) => {
+        e.preventDefault();
+        try {
+            const res = await axios.post(`/api/projects/${projectId}/tasks`, newTask);
+            setTasks([...tasks, res.data]);
+            setIsTaskModalOpen(false);
+            setNewTask({ title: '', description: '', priority: 'Medium' });
+        } catch (error) {
+            alert('Failed to create task');
+        }
+    };
+
+    const handleUpdateStatus = async (taskId, newStatus) => {
+        try {
+            const res = await axios.put(`/api/projects/${projectId}/tasks/${taskId}`, { status: newStatus });
+            setTasks(tasks.map(t => t._id === taskId ? res.data : t));
+            if (selectedTask?._id === taskId) {
+                setSelectedTask(res.data);
+            }
+        } catch (error) {
+            alert('Failed to update status');
+        }
+    };
+
+    const handleDeleteTask = async (taskId) => {
+        if(!window.confirm('Delete this task?')) return;
+        try {
+            await axios.delete(`/api/projects/${projectId}/tasks/${taskId}`);
+            setTasks(tasks.filter(t => t._id !== taskId));
+            setIsViewModalOpen(false);
+        } catch (error) {
+            alert('Failed to delete task');
+        }
+    };
+
+    const handleAddComment = async (e) => {
+        e.preventDefault();
+        if(!newComment.trim()) return;
+        try {
+            const res = await axios.post(`/api/projects/${projectId}/tasks/${selectedTask._id}/comments`, { text: newComment });
+            setTasks(tasks.map(t => t._id === selectedTask._id ? res.data : t));
+            setSelectedTask(res.data);
+            setNewComment('');
+        } catch (error) {
+            alert('Failed to add comment');
+        }
+    };
+
+    const handleFileUpload = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const formData = new FormData();
+        formData.append('file', file);
+        
+        try {
+            setUploading(true);
+            const uploadRes = await axios.post('/api/upload', formData, {
+                headers: { 'Content-Type': 'multipart/form-data' }
+            });
+            alert(`File uploaded successfully: ${uploadRes.data.file.url}\n(Note: Attachments array syncing requires dedicated backend route)`);
+        } catch (error) {
+            alert('Upload failed');
+        } finally {
+            setUploading(false);
+        }
+    };
+
+    const handleAIGenerateTasks = async (e) => {
+        e.preventDefault();
+        try {
+            setAiSuggestLoading(true);
+            const res = await axios.post('/api/ai/tasks/suggest', { goal: aiGoal });
+            const suggestedTitles = res.data.tasks || [];
+            
+            // Auto create standard tasks out of suggested text
+            await Promise.all(
+                suggestedTitles.map(titleText => 
+                    axios.post(`/api/projects/${projectId}/tasks`, {
+                        title: typeof titleText === 'string' ? titleText : titleText.title || "AI Generated Task",
+                        description: 'Automatically generated by Orbit AI based on project goals.',
+                        priority: 'Medium'
+                    })
+                )
+            );
+
+            setIsAISuggestModalOpen(false);
+            setAiGoal('');
+            fetchProjectAndTasks();
+        } catch (err) {
+            alert('AI failed to suggest tasks. Please try again.');
+        } finally {
+            setAiSuggestLoading(false);
+        }
+    };
+
+    const openTask = (task) => {
+        setSelectedTask(task);
+        setIsViewModalOpen(true);
+    };
+
+    if (loading) return <div className="p-8 text-slate-500 animate-pulse">Loading Workspace...</div>;
+
+    return (
+        <div className="space-y-6 h-[calc(100vh-120px)] flex flex-col fade-in">
+            {/* Header */}
+            <div className="flex items-center justify-between bg-accent-darker p-6 border-b-2 border-slate-800 flex-shrink-0 relative overflow-hidden">
+                <div className="absolute top-0 left-0 w-full h-1 hazard-tape"></div>
+                <div className="flex items-center gap-4 relative z-10">
+                    <Link to="/dashboard/projects" className="p-3 bg-slate-800 rounded-lg hover:bg-slate-700 transition-colors text-slate-300 border-2 border-slate-700">
+                        <FiArrowLeft size={20} />
+                    </Link>
+                    <div>
+                        <div className="flex items-center gap-2 mb-1">
+                            <span className="w-2 h-2 bg-brand-500 rounded-sm"></span>
+                            <span className="text-brand-500 font-bold tracking-widest text-[10px] uppercase">Project Module</span>
+                        </div>
+                        <h2 className="text-2xl font-black text-white uppercase tracking-wider">{project?.name || 'Project Kanban'}</h2>
+                    </div>
+                </div>
+                <div className="flex gap-3 relative z-10">
+                    <button 
+                        onClick={() => setIsAISuggestModalOpen(true)}
+                        className="flex items-center gap-2 px-5 py-2.5 bg-brand-500 text-white font-black uppercase tracking-wider text-sm rounded-xl border-2 border-brand-600 hover:bg-brand-600 shadow-[inset_0_4px_8px_rgba(255,255,255,0.2),_box-shadow:0_4px_10px_rgba(43,89,255,0.4)] transition-all"
+                    >
+                        <FiMessageSquare /> AI Inject
+                    </button>
+                    <button 
+                        onClick={() => setIsTaskModalOpen(true)}
+                        className="flex items-center gap-2 px-5 py-2.5 bg-accent-mint text-slate-900 font-black uppercase tracking-wider text-sm rounded-xl border-2 border-accent-mintHover hover:bg-accent-mintHover shadow-[inset_0_4px_8px_rgba(255,255,255,0.4)] transition-all"
+                    >
+                        <FiPlus /> New Task
+                    </button>
+                    <button 
+                        onClick={() => {
+                           const newName = prompt("Update Project Name:", project?.name);
+                           if (newName) {
+                               axios.put(`/api/projects/${projectId}`, { name: newName })
+                                   .then(res => setProject(res.data))
+                                   .catch(err => alert('Failed to update project'));
+                           }
+                        }}
+                        className="flex items-center gap-2 px-4 py-2 bg-transparent text-slate-400 font-bold uppercase tracking-wider text-xs rounded-lg hover:text-white transition-colors"
+                    >
+                        Edit
+                    </button>
+                </div>
+            </div>
+
+            {/* Kanban Board */}
+            <div className="flex-1 overflow-x-auto overflow-y-hidden pb-4">
+                <div className="flex gap-6 h-full min-w-max pb-2">
+                    {statuses.map(status => (
+                        <div key={status} className="w-80 flex flex-col bg-accent-dark rounded-2xl border-2 border-slate-800 overflow-hidden shadow-lg relative">
+                            {/* Column Header */}
+                            <div className="p-4 border-b-2 border-slate-800 bg-accent-darker flex items-center justify-between">
+                                <h3 className="font-extrabold text-slate-300 uppercase tracking-widest flex items-center gap-2">
+                                    <span className="w-1.5 h-1.5 bg-slate-500 rounded-full inline-block"></span>
+                                    {status}
+                                </h3>
+                                <span className="bg-slate-800 text-slate-400 px-2.5 py-1 rounded border border-slate-700 text-xs font-black">
+                                    {tasks.filter(t => t.status === status).length}
+                                </span>
+                            </div>
+                            
+                            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                                {tasks.filter(t => t.status === status).map(task => (
+                                    <div 
+                                        key={task._id} 
+                                        onClick={() => openTask(task)}
+                                        className="industrial-card bg-accent-darker p-5 border border-slate-700 hover:border-brand-500 transition-all cursor-pointer group"
+                                    >
+                                        <div className="flex justify-between items-start mb-3">
+                                            <span className={`text-[9px] font-black uppercase tracking-wider px-2 py-1 rounded bg-slate-800 border 
+                                                ${task.priority === 'High' ? 'text-red-500 border-red-500/30' : 
+                                                  task.priority === 'Medium' ? 'text-brand-500 border-brand-500/30' : 'text-accent-mint border-accent-mint/30'}`}>
+                                                {task.priority}
+                                            </span>
+                                            <div className="flex items-center gap-2 text-slate-500 text-xs font-bold bg-slate-800 px-2 py-1 rounded">
+                                                <FiMessageSquare /> {task.comments?.length || 0}
+                                            </div>
+                                        </div>
+                                        <h4 className="font-bold text-white leading-snug mb-4 group-hover:text-brand-500 transition-colors">
+                                            {task.title}
+                                        </h4>
+                                        <div className="flex justify-between items-center mt-2 text-[10px] uppercase font-bold text-slate-500 tracking-wider border-t border-slate-800 pt-3">
+                                            <div className="flex items-center gap-2">
+                                                <div className="w-6 h-6 rounded-sm border border-brand-500/30 bg-brand-500/10 text-brand-500 flex items-center justify-center font-black">
+                                                    {task.createdBy?.name?.charAt(0) || 'U'}
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center gap-1">
+                                                <FiClock /> {new Date(task.createdAt).toLocaleDateString()}
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            {/* Create Task Modal */}
+            {isTaskModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+                    <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-fade-in">
+                        <div className="p-6 border-b border-slate-100">
+                            <h3 className="text-xl font-bold text-slate-800">Create New Task</h3>
+                        </div>
+                        <form onSubmit={handleCreateTask} className="p-6 space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700 mb-1">Task Title</label>
+                                <input required type="text" value={newTask.title} onChange={(e) => setNewTask({...newTask, title: e.target.value})} className="w-full p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 outline-none transition-all" />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
+                                <textarea value={newTask.description} onChange={(e) => setNewTask({...newTask, description: e.target.value})} className="w-full p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 outline-none transition-all" rows="3"></textarea>
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700 mb-1">Priority</label>
+                                <select value={newTask.priority} onChange={(e) => setNewTask({...newTask, priority: e.target.value})} className="w-full p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 outline-none bg-white">
+                                    <option value="Low">Low</option>
+                                    <option value="Medium">Medium</option>
+                                    <option value="High">High</option>
+                                </select>
+                            </div>
+                            <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-50">
+                                <button type="button" onClick={() => setIsTaskModalOpen(false)} className="px-5 py-2.5 text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 font-medium transition-colors">Cancel</button>
+                                <button type="submit" className="px-5 py-2.5 text-white bg-brand-600 rounded-xl hover:bg-brand-700 font-medium shadow-sm transition-colors">Save Task</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* AI Task Suggestion Modal */}
+            {isAISuggestModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+                    <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-fade-in border-t-4 border-indigo-500">
+                        <div className="p-6 border-b border-slate-100 flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600">
+                                <FiMessageSquare size={20} />
+                            </div>
+                            <div>
+                                <h3 className="text-xl font-bold text-slate-800">AI Task Suggestions</h3>
+                                <p className="text-xs text-slate-500">Describe your project goal, and Orbit AI will build your tasks.</p>
+                            </div>
+                        </div>
+                        <form onSubmit={handleAIGenerateTasks} className="p-6 space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700 mb-1">What are you trying to achieve?</label>
+                                <textarea 
+                                    required 
+                                    value={aiGoal} 
+                                    onChange={(e) => setAiGoal(e.target.value)} 
+                                    placeholder="e.g., Launching a new marketing campaign to collect 500 email signups."
+                                    className="w-full p-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all resize-none h-24"
+                                ></textarea>
+                            </div>
+                            
+                            <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-50">
+                                <button type="button" onClick={() => setIsAISuggestModalOpen(false)} className="px-5 py-2.5 text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 font-medium transition-colors" disabled={aiSuggestLoading}>Cancel</button>
+                                <button type="submit" className="px-5 py-2.5 text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 font-medium shadow-sm transition-colors flex items-center gap-2" disabled={aiSuggestLoading}>
+                                    {aiSuggestLoading ? (
+                                        <>
+                                            <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                                            Thinking...
+                                        </>
+                                    ) : (
+                                        'Generate Tasks'
+                                    )}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* View Task Modal */}
+            {isViewModalOpen && selectedTask && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+                    <div className="bg-white rounded-2xl w-full max-w-3xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden animate-fade-in">
+                        <div className="p-6 border-b border-slate-100 flex justify-between items-start bg-slate-50">
+                            <div>
+                                <h3 className="text-2xl font-bold text-slate-800">{selectedTask.title}</h3>
+                                <div className="text-sm text-slate-500 mt-1 flex items-center gap-4">
+                                    <span>Created by {selectedTask.createdBy?.name}</span>
+                                    <span>&middot;</span>
+                                    <span className="flex items-center gap-2">
+                                        Status: 
+                                        <select 
+                                            value={selectedTask.status} 
+                                            onChange={(e) => handleUpdateStatus(selectedTask._id, e.target.value)}
+                                            className="bg-white border border-slate-300 rounded px-2 py-0.5 text-slate-700 font-bold ml-1 text-xs"
+                                        >
+                                            {statuses.map(s => <option key={s} value={s}>{s}</option>)}
+                                        </select>
+                                    </span>
+                                </div>
+                            </div>
+                            <button onClick={() => setIsViewModalOpen(false)} className="text-slate-400 hover:text-slate-600 text-2xl leading-none">&times;</button>
+                        </div>
+                        
+                        <div className="flex-1 overflow-y-auto p-6 flex flex-col md:flex-row gap-8">
+                            {/* Main Content Pane */}
+                            <div className="flex-1 space-y-8">
+                                <div>
+                                    <h4 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-2">Description</h4>
+                                    <p className="text-slate-600 whitespace-pre-wrap">{selectedTask.description || 'No description provided.'}</p>
+                                </div>
+
+                                <div>
+                                    <div className="flex justify-between items-center mb-4 border-b border-slate-100 pb-2">
+                                        <h4 className="text-sm font-bold text-slate-800 uppercase tracking-wider">Comments</h4>
+                                    </div>
+                                    <div className="space-y-4 mb-4">
+                                        {selectedTask.comments?.map((comment, idx) => (
+                                            <div key={idx} className="flex gap-3">
+                                                <div className="w-8 h-8 rounded-full bg-brand-100 text-brand-600 flex items-center justify-center font-bold flex-shrink-0">
+                                                    {comment.createdBy?.name?.charAt(0) || 'U'}
+                                                </div>
+                                                <div className="bg-slate-50 p-3 rounded-tr-xl rounded-b-xl border border-slate-100 flex-1">
+                                                    <div className="flex justify-between items-center mb-1">
+                                                        <span className="font-semibold text-sm text-slate-700">{comment.createdBy?.name || 'Unknown User'}</span>
+                                                        <span className="text-xs text-slate-400">{new Date(comment.createdAt).toLocaleDateString()}</span>
+                                                    </div>
+                                                    <p className="text-sm text-slate-600">{comment.text}</p>
+                                                </div>
+                                            </div>
+                                        ))}
+                                        {(!selectedTask.comments || selectedTask.comments.length === 0) && (
+                                            <p className="text-sm text-slate-400 italic">No comments yet.</p>
+                                        )}
+                                    </div>
+                                    <form onSubmit={handleAddComment} className="flex gap-2">
+                                        <input 
+                                            type="text" 
+                                            value={newComment}
+                                            onChange={(e) => setNewComment(e.target.value)}
+                                            placeholder="Write a comment..." 
+                                            className="flex-1 p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-brand-500 outline-none text-sm"
+                                        />
+                                        <button type="submit" className="px-4 py-2 bg-brand-600 text-white rounded-xl hover:bg-brand-700 font-medium shadow-sm">Send</button>
+                                    </form>
+                                </div>
+                            </div>
+                            
+                            {/* Sidebar Config */}
+                            <div className="w-full md:w-64 space-y-6">
+                                <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
+                                    <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Project Actions</h4>
+                                    <div className="space-y-2">
+                                        <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 shadow-sm relative overflow-hidden group">
+                                            <FiPaperclip className="text-slate-400 group-hover:text-brand-500" /> 
+                                            {uploading ? 'Uploading...' : 'Attach File'}
+                                            <input type="file" onChange={handleFileUpload} className="absolute inset-0 opacity-0 cursor-pointer" />
+                                        </button>
+                                        <button 
+                                            onClick={() => handleDeleteTask(selectedTask._id)}
+                                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-600 bg-white border border-red-100 rounded-lg hover:bg-red-50 shadow-sm group"
+                                        >
+                                            <FiTrash2 className="text-red-400 group-hover:text-red-500" /> Delete Task
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
+export default ProjectDetails;

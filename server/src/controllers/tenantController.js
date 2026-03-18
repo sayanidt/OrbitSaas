@@ -44,6 +44,20 @@ export const updateTenant = async (req, res) => {
         if (req.body.isActive !== undefined) {
             tenant.isActive = req.body.isActive;
         }
+        
+        if (req.body.profile) tenant.profile = { ...tenant.profile, ...req.body.profile };
+        if (req.body.branding) tenant.branding = { ...tenant.branding, ...req.body.branding };
+        if (req.body.settings) tenant.settings = { ...tenant.settings, ...req.body.settings };
+        if (req.body.subscription) tenant.subscription = { ...tenant.subscription, ...req.body.subscription };
+        if (req.body.usage) tenant.usage = { ...tenant.usage, ...req.body.usage };
+        if (req.body.customization) {
+            tenant.customization = {
+                theme: { ...tenant.customization?.theme, ...req.body.customization.theme },
+                customFields: { ...tenant.customization?.customFields, ...req.body.customization.customFields },
+                workflows: { ...tenant.customization?.workflows, ...req.body.customization.workflows }
+            };
+        }
+
         const updatedTenant = await tenant.save();
         res.json(updatedTenant);
     } catch (error) {
